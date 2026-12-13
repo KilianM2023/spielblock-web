@@ -9,7 +9,7 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && group.size() >= 8;
       allow create, update: if request.auth != null && group.size() >= 8
         && request.resource.data.keys().hasOnly(['game', 'date', 'data'])
-        && request.resource.data.game in ['kniffel', 'tutto', 'cabo', 'schafkopf', 'wizard']
+        && request.resource.data.game in ['kniffel', 'tutto', 'cabo', 'schafkopf', 'wizard', 'burraco']
         && request.resource.data.data is string
         && request.resource.data.data.size() < 200000;
     }

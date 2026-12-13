@@ -166,7 +166,11 @@ const wset = () => ({...WDEF, ...G('wizard').settings});
 // 60 Charakterkarten + bis zu 9 Sonderkarten der Jubiläumsedition
 const wRounds = (s, n) => Math.floor((60 + Math.min(9, s.sonder || 0)) / n);
 const wEff = (l, i) => l.bids[i] + (l.adj ? l.adj[i] : 0);
-const DEFS = {kniffel: KDEF, tutto: TDEF, cabo: CDEF, schafkopf: SDEF, wizard: WDEF};
+// Burraco: Standard = unsere Heimregeln (Joker 50, Pinella 20, Ass 20)
+const BDEF = {target: 2005, joker: 50, pin: 20, ace: 20, high: 10, low: 5, clean: 200, dirty: 100, semi: 150, semiOn: false, close: 100, pozz: 100, cleanClose: false};
+const bset = () => ({...BDEF, ...G('burraco').settings});
+const BCARDS = [['joker', '🃏 Joker'], ['pin', '2️⃣ Pinella'], ['ace', '🅰️ Ass'], ['high', '8 bis König'], ['low', '3 bis 7']];
+const DEFS = {kniffel: KDEF, tutto: TDEF, cabo: CDEF, schafkopf: SDEF, wizard: WDEF, burraco: BDEF};
 const TCARDS = {
   b200: {sym: '⭐', big: '200', name: 'Bonus', co: '+200', c: 'linear-gradient(145deg,#ffb938,#e07b12)'},
   b300: {sym: '⭐', big: '300', name: 'Bonus', co: '+300', c: 'linear-gradient(145deg,#ffb938,#e07b12)'},
@@ -218,7 +222,7 @@ function stats(k) {
   for (const g of G(k).history) for (const p of g.players) {
     const key = p.name.toLowerCase();
     const s = m[key] || (m[key] = {name: p.name, games: 0, wins: 0, sum: 0, best: 0, kn: 0});
-    s.name = p.name; s.games++; s.sum += p.total; s.best = s.games === 1 ? p.total : low ? Math.min(s.best, p.total) : Math.max(s.best, p.total); s.kn += p.kn || 0; s.solo = (s.solo || 0) + (p.solo || 0); s.hit = (s.hit || 0) + (p.hit || 0);
+    s.name = p.name; s.games++; s.sum += p.total; s.best = s.games === 1 ? p.total : low ? Math.min(s.best, p.total) : Math.max(s.best, p.total); s.kn += p.kn || 0; s.solo = (s.solo || 0) + (p.solo || 0); s.hit = (s.hit || 0) + (p.hit || 0); s.bur = (s.bur || 0) + (p.bur || 0);
     if (g.winners.includes(key)) s.wins++;
   }
   return Object.values(m).sort((a, b) => b.wins - a.wins || (low ? -1 : 1) * (b.sum / b.games - a.sum / a.games));
@@ -229,13 +233,13 @@ function statsView(key, extra, o = {}) {
   return (o.list ? '' : st.map((s, i) => `<div class="card"><div class="name">${i === 0 ? '🏆 ' : ''}${esc(s.name)}</div>
     <div class="stat"><div>${s.games}<span>${o.games || 'Spiele'}</span></div><div>${s.wins}<span>Siege</span></div><div>${Math.round(100 * s.wins / s.games)}%<span>Siegquote</span></div>
     ${o.sum ? `<div>${f(s.sum)}<span>Gesamt</span></div>` : ''}<div>${f(Math.round(s.sum / s.games))}<span>${o.avg || 'Ø Punkte'}</span></div><div>${f(s.best)}<span>Bestwert</span></div>${extra ? `<div>${s[extra.key]}<span>${extra.label}</span></div>` : ''}</div></div>`).join('')) +
-    `<label class="l">${o.list ? 'Letzte Abende' : 'Letzte Spiele'}</label><div class="card">${h.slice(-10).reverse().map((g, k) => `<div class="hist" ${key === 'schafkopf' && g.log ? `data-act="sHist" data-i="${h.length - 1 - k}" style="cursor:pointer"` : ''}><span style="white-space:nowrap">${new Date(g.date).toLocaleDateString('de-DE')}${key === 'schafkopf' && g.log ? ' <span style="color:var(--acc)">›</span>' : ''}</span><span style="text-align:right">${g.players.slice().sort((a, b) => key === 'cabo' ? a.total - b.total : b.total - a.total).map(p => `${g.winners.includes(p.name.toLowerCase()) ? '🏆' : ''}${esc(p.name)} ${f(p.total)}`).join(' · ')}</span></div>`).join('')}</div>
+    `<label class="l">${o.list ? 'Letzte Abende' : 'Letzte Spiele'}</label><div class="card">${h.slice(-10).reverse().map((g, k) => `<div class="hist" ${key === 'schafkopf' && g.log ? `data-act="sHist" data-i="${h.length - 1 - k}" style="cursor:pointer"` : ''}><span style="white-space:nowrap">${new Date(g.date).toLocaleDateString('de-DE')}${key === 'schafkopf' && g.log ? ' <span style="color:var(--acc)">›</span>' : ''}</span><span style="text-align:right">${(Array.isArray(g.sides) ? g.sides : g.players).slice().sort((a, b) => key === 'cabo' ? a.total - b.total : b.total - a.total).map(p => `${p.win || g.winners.includes(p.name.toLowerCase()) ? '🏆' : ''}${esc(p.name)} ${f(p.total)}`).join(' · ')}</span></div>`).join('')}</div>
     <button class="btn bad" data-act="resetStats" data-game="${key}" style="margin-top:8px">Statistik zurücksetzen</button>`;
 }
 
 /* ---------- Navigation ---------- */
-const BACK = {kmenu: 'home', ksetup: 'kmenu', kgame: 'kmenu', kstats: 'kmenu', ksettings: 'kmenu', tmenu: 'home', tsetup: 'tmenu', tgame: 'tmenu', tstats: 'tmenu', tsettings: 'tmenu', cmenu: 'home', csetup: 'cmenu', cgame: 'cmenu', cstats: 'cmenu', csettings: 'cmenu', smenu: 'home', ssetup: 'smenu', sgame: 'smenu', sstats: 'smenu', ssettings: 'smenu', schart: 'sgame', spay: 'smenu', sevening: 'sstats', wmenu: 'home', wsetup: 'wmenu', wgame: 'wmenu', wstats: 'wmenu', wsettings: 'wmenu', sync: 'home'};
-const TITLE = {home: 'Spielblock', kmenu: 'Kniffel', ksetup: 'Neues Spiel', kgame: 'Kniffel', kstats: 'Statistik', ksettings: 'Einstellungen', tmenu: 'Tutto', tsetup: 'Neues Spiel', tgame: 'Tutto', tstats: 'Statistik', tsettings: 'Einstellungen', cmenu: 'Cabo', csetup: 'Neues Spiel', cgame: 'Cabo', cstats: 'Statistik', csettings: 'Einstellungen', smenu: 'Schafkopf', ssetup: 'Neuer Abend', sgame: 'Schafkopf', sstats: 'Statistik', ssettings: 'Einstellungen', schart: 'Verlauf', spay: 'Abrechnung', sevening: 'Spieleabend', wmenu: 'Wizard', wsetup: 'Neues Spiel', wgame: 'Wizard', wstats: 'Statistik', wsettings: 'Einstellungen', sync: 'Gemeinsame Statistik'};
+const BACK = {kmenu: 'home', ksetup: 'kmenu', kgame: 'kmenu', kstats: 'kmenu', ksettings: 'kmenu', tmenu: 'home', tsetup: 'tmenu', tgame: 'tmenu', tstats: 'tmenu', tsettings: 'tmenu', cmenu: 'home', csetup: 'cmenu', cgame: 'cmenu', cstats: 'cmenu', csettings: 'cmenu', smenu: 'home', ssetup: 'smenu', sgame: 'smenu', sstats: 'smenu', ssettings: 'smenu', schart: 'sgame', spay: 'smenu', sevening: 'sstats', wmenu: 'home', wsetup: 'wmenu', wgame: 'wmenu', wstats: 'wmenu', wsettings: 'wmenu', bmenu: 'home', bsetup: 'bmenu', bgame: 'bmenu', bround: 'bgame', bstats: 'bmenu', bsettings: 'bmenu', sync: 'home'};
+const TITLE = {home: 'Spielblock', kmenu: 'Kniffel', ksetup: 'Neues Spiel', kgame: 'Kniffel', kstats: 'Statistik', ksettings: 'Einstellungen', tmenu: 'Tutto', tsetup: 'Neues Spiel', tgame: 'Tutto', tstats: 'Statistik', tsettings: 'Einstellungen', cmenu: 'Cabo', csetup: 'Neues Spiel', cgame: 'Cabo', cstats: 'Statistik', csettings: 'Einstellungen', smenu: 'Schafkopf', ssetup: 'Neuer Abend', sgame: 'Schafkopf', sstats: 'Statistik', ssettings: 'Einstellungen', schart: 'Verlauf', spay: 'Abrechnung', sevening: 'Spieleabend', wmenu: 'Wizard', wsetup: 'Neues Spiel', wgame: 'Wizard', wstats: 'Statistik', wsettings: 'Einstellungen', bmenu: 'Burraco', bsetup: 'Neues Spiel', bgame: 'Burraco', bround: 'Runde eintragen', bstats: 'Statistik', bsettings: 'Einstellungen', sync: 'Gemeinsame Statistik'};
 let view = 'home', setup = {game: 'kniffel', n: 2, names: ['', '']};
 function go(v) { view = v; render(); $('#app').scrollTop = 0; }
 $('#back').onclick = () => { const b = (view === 'schart' ? chartSrc?.chartBack : view === 'spay' ? chartSrc?.payBack : null) || BACK[view]; if (b) go(b); };
@@ -250,6 +254,11 @@ function render() {
     chartSrc = {names: g.players.map(p => p.name), log: g.log.map(l => l.pts), unit: 'Runde', fmt: v => (v > 0 ? '+' : '') + v, ax: v => v};
     drawChart();
   }
+  if (view === 'bgame' && G('burraco').current?.log.length) {
+    const g = G('burraco').current;
+    chartSrc = {names: g.sides.map(s => s.name), log: g.log.map(l => l.pts), unit: 'Runde', fmt: v => (v > 0 ? '+' : '') + v, ax: v => v};
+    drawChart();
+  }
 }
 
 const VIEWS = {
@@ -259,6 +268,7 @@ const VIEWS = {
       <button class="big" data-act="go" data-v="cmenu"><span class="ic">🃏</span><span>Cabo</span></button>
       <button class="big" data-act="go" data-v="smenu"><span class="ic">🐑</span><span>Schafkopf</span></button>
       <button class="big" data-act="go" data-v="wmenu"><span class="ic">🧙</span><span>Wizard</span></button>
+      <button class="big" data-act="go" data-v="bmenu"><span class="ic">♦️</span><span>Burraco</span></button>
       ${FB_CONFIG ? `<button class="big" data-act="go" data-v="sync"><span class="ic">☁️</span><span>Gemeinsame Statistik${DB.group ? `<small>${esc(DB.group)}</small>` : ''}</span></button>` : ''}`;
   },
   sync() {
@@ -315,6 +325,68 @@ const VIEWS = {
       <div class="set"><span>Sonderkarten im Stapel (0–9)</span><input type="number" inputmode="numeric" data-set="sonder" data-game="wizard" value="${s.sonder}" style="width:74px"></div>
       <div class="set"><span>💣 Bombe &amp; ☁️ Wolke</span><button class="tog ${s.special ? 'on' : ''}" data-act="tog" data-k="special" data-game="wizard"></button></div></div>
       <button class="btn" data-act="defaults" data-game="wizard">Standardregeln wiederherstellen</button>`;
+  },
+  bmenu() {
+    const cur = G('burraco').current;
+    return `<button class="big" data-act="newGame" data-game="burraco"><span class="ic">✨</span><span>Neues Spiel</span></button>
+      <button class="big" data-act="go" data-v="bgame" ${cur ? '' : 'disabled'}><span class="ic">▶️</span><span>Spiel fortsetzen<small>${cur ? esc(cur.sides.map(s => s.name).join(' vs. ')) + ' · Runde ' + (cur.log.length + 1) : 'kein laufendes Spiel'}</small></span></button>
+      <button class="big" data-act="go" data-v="bstats"><span class="ic">📊</span><span>Statistik</span></button>
+      <button class="big" data-act="go" data-v="bsettings"><span class="ic">⚙️</span><span>Spieleinstellungen</span></button>`;
+  },
+  bgame() {
+    const g = G('burraco').current; if (!g) return '<p class="muted">Kein laufendes Spiel.</p>';
+    const t = g.settings.target, max = Math.max(...g.sides.map(s => s.total));
+    return `<p class="muted" style="margin-top:0">Runde ${g.log.length + 1} · Ziel ${t} Punkte</p>
+      ${g.sides.map((s, i) => `<div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="name">${esc(s.name)}</span>
+          <span style="font-size:26px;font-weight:800;${s.total === max && g.log.length ? 'color:var(--gold)' : ''}">${s.total}</span>
+        </div>
+        <div class="hint" style="margin-top:6px">${g.log.slice(-6).map(l => `${l.closer === i ? '🔒' : ''}${l.pts[i] > 0 ? '+' : ''}${l.pts[i]}`).join('  ·  ') || '&nbsp;'}<span style="float:right">noch ${Math.max(0, t - s.total)}</span></div>
+      </div>`).join('')}
+      <button class="btn acc" data-act="bRound">📝 Runde eintragen</button>
+      ${g.log.length ? '<button class="btn" data-act="bUndo">↩️ Letzte Runde rückgängig</button>' : ''}
+      ${g.log.length ? `<label class="l">Verlauf</label><div class="chart" id="chart"><div class="legend">${g.sides.map((s, i) => `<span><span class="sw" style="background:${SERIES[i]}"></span>${esc(s.name)}</span>`).join('')}</div><div id="chartSvg"></div><div class="tip" id="tip"></div></div>
+      <details class="card" style="margin-top:12px"><summary style="font-weight:600">Spielblock anzeigen</summary>
+      <table class="tab"><tr><th>Rd.</th>${g.sides.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>
+      ${g.log.map((l, j) => `<tr><td>${j + 1}</td>${l.cum.map((c, i) => `<td>${c}<span class="hint">${l.closer === i ? '🔒 ' : ''}${bBurs(l.det[i])}${l.pts[i] > 0 ? '+' : ''}${l.pts[i]}</span></td>`).join('')}</tr>`).join('')}</table></details>` : ''}
+      <div style="height:8px"></div>
+      ${g.log.length ? '<button class="btn ok" data-act="bEnd">🏁 Spiel jetzt beenden &amp; werten</button>' : ''}
+      <button class="btn bad" data-act="abortB">Spiel abbrechen (nicht werten)</button>`;
+  },
+  bround() {
+    const g = G('burraco').current; if (!g || !br) return '<p class="muted">Kein laufendes Spiel.</p>';
+    const s = g.settings;
+    const step = (i, k, l, v) => `<div class="crow"><span class="nm">${l}<span class="hint">je ${v} Punkte</span></span>
+      <button data-act="bStep" data-s="${i}" data-k="${k}" data-v="-1">−</button><span style="width:40px;text-align:center;font-size:22px;font-weight:800">${br.sides[i][k]}</span><button data-act="bStep" data-s="${i}" data-k="${k}" data-v="1">+</button></div>`;
+    const inp = (i, k, l, h) => `<div class="crow"><span class="nm">${l}<span class="hint">${h}</span></span>
+      <input type="number" inputmode="numeric" data-bf="${k}" data-s="${i}" value="${esc(br.sides[i][k])}" placeholder="0"><button data-act="bCount" data-s="${i}" data-k="${k}">🧮</button></div>`;
+    return `<p class="muted" style="margin-top:0">Runde ${g.log.length + 1} · 🧮 zählt die Karten für dich</p>
+      ${g.sides.map((sd, i) => `<div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="name">${esc(sd.name)}</span><b id="bSub${i}" style="font-size:22px">${bSigned(bPts(s, br.sides[i], br.closer === i))}</b></div>
+        ${step(i, 'c', '🟢 Burraco sauber', s.clean)}
+        ${s.semiOn ? step(i, 's', '🟡 Burraco halbsauber', s.semi) : ''}
+        ${step(i, 'd', '🟠 Burraco schmutzig', s.dirty)}
+        ${inp(i, 'laid', 'Ausgelegte Karten', 'Punkte, zählen plus')}
+        ${inp(i, 'hand', 'Karten in der Hand', 'Punkte, zählen minus')}
+        <div class="set" style="border:0;padding-bottom:0"><span>Pozzetto genommen<span class="hint">sonst −${s.pozz}</span></span><button class="tog ${br.sides[i].pz ? 'on' : ''}" data-act="bPz" data-s="${i}"></button></div>
+      </div>`).join('')}
+      <label class="l">Wer hat geschlossen? (+${s.close})</label>
+      <div class="chips">${g.sides.map((sd, i) => `<button class="chip ${br.closer === i ? 'on' : ''}" data-act="bClose" data-s="${i}">🔒 ${esc(sd.name)}</button>`).join('')}<button class="chip ${br.closer === -2 ? 'on' : ''}" data-act="bClose" data-s="-2">Niemand (Stapel leer)</button></div>
+      <div style="height:20px"></div>
+      <button class="btn ok" data-act="bSave">Runde werten</button>`;
+  },
+  bstats() { return statsView('burraco', {key: 'bur', label: 'Burracos'}); },
+  bsettings() {
+    const s = bset();
+    const num = (k, l) => `<div class="set"><span>${l}</span><input type="number" inputmode="numeric" data-set="${k}" data-game="burraco" value="${s[k]}"></div>`;
+    const tog = (k, l) => `<div class="set"><span>${l}</span><button class="tog ${s[k] ? 'on' : ''}" data-act="tog" data-k="${k}" data-game="burraco"></button></div>`;
+    return `<div class="card">${num('target', 'Zielpunktzahl')}</div>
+      <label class="l">Kartenwerte</label><div class="card">${BCARDS.map(([k, l]) => num(k, l)).join('')}</div>
+      <label class="l">Burraco (ab 7 Karten)</label><div class="card">${num('clean', '🟢 Sauber')}${num('dirty', '🟠 Schmutzig')}${tog('semiOn', '🟡 Halbsauber extra werten')}${s.semiOn ? num('semi', '🟡 Halbsauber') : ''}</div>
+      <label class="l">Rundenende</label><div class="card">${num('close', 'Schließen')}${num('pozz', 'Pozzetto nicht genommen (minus)')}${tog('cleanClose', 'Schließen nur mit sauberem Burraco')}</div>
+      <p class="muted">Änderungen gelten ab dem nächsten neuen Spiel.</p>
+      <button class="btn" data-act="defaults" data-game="burraco">Standardregeln wiederherstellen</button>`;
   },
   kmenu() {
     const cur = G('kniffel').current;
@@ -428,10 +500,12 @@ const VIEWS = {
   },
   ksetup() {
     const known = allNames(), used = setup.names.map(n => n.trim().toLowerCase());
+    // Burraco zu viert: zwei Teams (Namen 1+2 und 3+4)
+    const teams = setup.game === 'burraco' && setup.n === 4;
     return `${setup.game === 'schafkopf' ? '' : `<label class="l">Anzahl Spieler</label>
-      <div class="seg">${(setup.game === 'wizard' ? [3,4,5,6] : [1,2,3,4,5,6]).map(n => `<button class="${n === setup.n ? 'on' : ''}" data-act="cnt" data-n="${n}">${n}</button>`).join('')}</div>`}
-      <label class="l">Namen</label>
-      ${setup.names.map((n, i) => `<input class="inp" data-i="${i}" value="${esc(n)}" placeholder="Spieler ${i + 1}" maxlength="14" autocapitalize="words" autocomplete="off">`).join('')}
+      <div class="seg">${(setup.game === 'wizard' ? [3,4,5,6] : setup.game === 'burraco' ? [2,3,4] : [1,2,3,4,5,6]).map(n => `<button class="${n === setup.n ? 'on' : ''}" data-act="cnt" data-n="${n}">${n}</button>`).join('')}</div>`}
+      ${teams ? '' : '<label class="l">Namen</label>'}
+      ${setup.names.map((n, i) => `${teams && i % 2 === 0 ? `<label class="l">Team ${i / 2 + 1}</label>` : ''}<input class="inp" data-i="${i}" value="${esc(n)}" placeholder="Spieler ${i + 1}" maxlength="14" autocapitalize="words" autocomplete="off">`).join('')}
       ${Object.keys(known).length ? `<label class="l">Bekannte Spieler</label>
       <div class="chips">${Object.entries(known).map(([k, n]) => `<button class="chip ${used.includes(k) ? 'used' : ''}" data-act="chip" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
       ${setup.game === 'tutto' ? `<label class="l">Karten</label>
@@ -496,12 +570,12 @@ const VIEWS = {
       <button class="btn" data-act="defaults" data-game="tutto">Standardregeln wiederherstellen</button>`;
   },
 };
-VIEWS.tsetup = VIEWS.csetup = VIEWS.ssetup = VIEWS.wsetup = VIEWS.ksetup;
+VIEWS.tsetup = VIEWS.csetup = VIEWS.ssetup = VIEWS.wsetup = VIEWS.bsetup = VIEWS.ksetup;
 
 /* ---------- Aktionen ---------- */
 const ACT = {
   go: d => go(d.v),
-  newGame(d) { const game = d.game || 'kniffel'; const n = game === 'schafkopf' ? 4 : game === 'wizard' ? 3 : 2; setup = {game, n, names: Array(n).fill('')}; go(game[0] + 'setup'); },
+  newGame(d) { const game = d.game || 'kniffel'; const n = game === 'schafkopf' || game === 'burraco' ? 4 : game === 'wizard' ? 3 : 2; setup = {game, n, names: Array(n).fill('')}; go(game[0] + 'setup'); },
   cnt(d) { const n = +d.n; setup.names = Array.from({length: n}, (_, i) => setup.names[i] || ''); setup.n = n; render(); },
   chip(d) {
     if (setup.names.some(x => x.trim().toLowerCase() === d.name.toLowerCase())) return;
@@ -527,6 +601,10 @@ const ACT = {
     } else if (key === 'wizard') {
       G(key).current = {id: Date.now(), settings: wset(), players: names.map(name => ({name, total: 0, hit: 0})), log: [], bids: null, rounds: wRounds(wset(), names.length)};
       save(); go('wgame');
+    } else if (key === 'burraco') {
+      const sides = names.length === 4 ? [[0, 1], [2, 3]] : names.map((_, i) => [i]);
+      G(key).current = {id: Date.now(), settings: bset(), players: names.map(name => ({name})), sides: sides.map(m => ({name: m.map(i => names[i]).join(' & '), m, total: 0, bur: 0})), log: []};
+      save(); go('bgame');
     } else {
       const digital = tset().deck === 'digital';
       G(key).current = {id: Date.now(), settings: tset(), players: names.map(name => ({name, total: 0, turns: []})), turn: 0, targetReached: false, digital, deck: digital ? newDeck() : [], card: null};
@@ -753,6 +831,38 @@ const ACT = {
   abortW() { if (confirm('Spiel wirklich abbrechen? Es wird nicht in die Statistik aufgenommen.')) { G('wizard').current = null; save(); go('wmenu'); } },
   winMenuW() { $('#win').classList.remove('on'); go('wmenu'); },
   winNewW() { $('#win').classList.remove('on'); ACT.newGame({game: 'wizard'}); },
+  bRound() { br = {sides: G('burraco').current.sides.map(() => ({c: 0, s: 0, d: 0, laid: '', hand: '', pz: true})), closer: -1}; go('bround'); },
+  bStep(d) { const x = br.sides[+d.s]; x[d.k] = Math.max(0, x[d.k] + +d.v); render(); },
+  bPz(d) { const x = br.sides[+d.s]; x.pz = !x.pz; render(); },
+  bClose(d) { br.closer = br.closer === +d.s ? -1 : +d.s; render(); },
+  bCount(d) { bc = {s: +d.s, k: d.k, n: {}}; bcModal(); },
+  bcSave() { br.sides[bc.s][bc.k] = String(bcSum()); closeModal(); render(); },
+  bSave() {
+    const g = G('burraco').current, s = g.settings;
+    if (br.closer === -1) return alert('Bitte auswählen, wer geschlossen hat – oder „Niemand“, wenn der Stapel leer war.');
+    if (br.closer >= 0) {
+      const x = br.sides[br.closer], nm = g.sides[br.closer].name;
+      if (!x.pz) return alert(`${nm} kann nur schließen, wenn der Pozzetto genommen wurde.`);
+      if (s.cleanClose ? !(x.c + (s.semiOn ? x.s : 0)) : !(x.c + x.d + (s.semiOn ? x.s : 0))) return alert(`${nm} braucht zum Schließen mindestens einen ${s.cleanClose ? 'sauberen ' : ''}Burraco.`);
+    }
+    const det = br.sides.map(x => ({c: x.c, s: s.semiOn ? x.s : 0, d: x.d, laid: bNum(x.laid), hand: bNum(x.hand), pz: x.pz ? 1 : 0}));
+    const pts = det.map((x, i) => bPts(s, x, br.closer === i));
+    g.sides.forEach((sd, i) => { sd.total += pts[i]; sd.bur += det[i].c + det[i].s + det[i].d; });
+    g.log.push({pts, det, closer: br.closer, cum: g.sides.map(sd => sd.total)});
+    br = null; save();
+    if (g.sides.some(sd => sd.total >= s.target)) { go('bgame'); finishBurraco(); } else go('bgame');
+  },
+  bUndo() {
+    const g = G('burraco').current;
+    if (!confirm('Letzte Runde wirklich löschen?')) return;
+    const l = g.log.pop();
+    g.sides.forEach((sd, i) => { sd.total -= l.pts[i]; sd.bur -= l.det[i].c + l.det[i].s + l.det[i].d; });
+    save(); render();
+  },
+  bEnd() { if (confirm('Spiel jetzt beenden? Es gewinnt, wer gerade vorne liegt.')) finishBurraco(); },
+  abortB() { if (confirm('Spiel wirklich abbrechen? Es wird nicht in die Statistik aufgenommen.')) { G('burraco').current = null; save(); go('bmenu'); } },
+  winMenuB() { $('#win').classList.remove('on'); go('bmenu'); },
+  winNewB() { $('#win').classList.remove('on'); ACT.newGame({game: 'burraco'}); },
   winMenuT() { $('#win').classList.remove('on'); go('tmenu'); },
   winNewT() { $('#win').classList.remove('on'); ACT.newGame({game: 'tutto'}); },
 };
@@ -764,13 +874,36 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.i !== undefined) setup.names[+t.dataset.i] = t.value;
+  if (t.dataset.bf && br) {
+    const i = +t.dataset.s, el = $('#bSub' + i);
+    br.sides[i][t.dataset.bf] = t.value;
+    if (el) el.textContent = bSigned(bPts(G('burraco').current.settings, br.sides[i], br.closer === i));
+  }
+  if (t.dataset.bc && bc) { bc.n[t.dataset.bc] = t.value; $('#bcSum').textContent = bcSum(); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.set) { const v = Math.max(0, parseInt(t.value, 10) || 0); G(t.dataset.game || 'kniffel').settings[t.dataset.set] = v; save(); }
 });
 
-let cr = {caller: -1, zero: {}}, sk = null, chartSrc = null, wz = null;
+let cr = {caller: -1, zero: {}}, sk = null, chartSrc = null, wz = null, br = null, bc = null;
+
+/* ---------- Burraco ---------- */
+const bNum = v => Math.abs(parseInt(v, 10) || 0);
+const bSigned = v => (v > 0 ? '+' : '') + v;
+// Punkte einer Seite in einer Runde: Burracos + ausgelegte Karten − Handkarten ± Schließen/Pozzetto
+const bPts = (s, x, closed) => x.c * s.clean + (s.semiOn ? x.s * s.semi : 0) + x.d * s.dirty + bNum(x.laid) - bNum(x.hand) + (closed ? s.close : 0) - (x.pz ? 0 : s.pozz);
+const bBurs = x => (x.c ? x.c + '🟢 ' : '') + (x.s ? x.s + '🟡 ' : '') + (x.d ? x.d + '🟠 ' : '');
+const bcSum = () => { const s = G('burraco').current.settings; return BCARDS.reduce((a, [k]) => a + (parseInt(bc.n[k], 10) || 0) * s[k], 0); };
+function bcModal() {
+  const g = G('burraco').current, s = g.settings;
+  $('#modalBox').innerHTML = `<h3>${esc(g.sides[bc.s].name)}: ${bc.k === 'hand' ? 'Karten in der Hand' : 'Ausgelegte Karten'}</h3>
+    <p>Anzahl je Kartenart eintippen – die Punkte rechnet die App.</p>
+    ${BCARDS.map(([k, l]) => `<div class="crow"><span class="nm">${l}<span class="hint">je ${s[k]} Punkte</span></span><input type="number" inputmode="numeric" data-bc="${k}" value="${esc(bc.n[k] || '')}" placeholder="0"></div>`).join('')}
+    <p style="margin:8px 0 12px;font-size:17px;text-align:center">Summe: <b id="bcSum">${bcSum()}</b> Punkte</p>
+    <button class="btn ok" data-act="bcSave">Übernehmen</button>`;
+  $('#modal').classList.add('on');
+}
 function wModal() {
   const g = G('wizard').current, n = g.players.length, r = g.log.length + 1, dl = (r - 1) % n, bids = wz.k === 'bids';
   const order = Array.from({length: n}, (_, j) => (dl + 1 + j) % n), sum = wz.v.reduce((a, b) => a + b, 0);
@@ -988,6 +1121,23 @@ function finishWizard() {
   fanfare(); confetti();
 }
 
+function finishBurraco() {
+  const st = G('burraco'), g = st.current, max = Math.max(...g.sides.map(s => s.total));
+  const win = g.sides.filter(s => s.total === max), winners = win.flatMap(s => s.m.map(i => g.players[i].name));
+  addGame('burraco', {id: g.id, date: Date.now(), winners: winners.map(w => w.toLowerCase()),
+    players: g.sides.flatMap(s => s.m.map(i => ({name: g.players[i].name, total: s.total, bur: s.bur}))),
+    sides: g.sides.map(s => ({name: s.name, total: s.total, win: s.total === max ? 1 : 0})), log: g.log.map(l => l.pts)});
+  st.current = null; save();
+  const medal = ['🥇', '🥈', '🥉'];
+  const sorted = g.sides.slice().sort((a, b) => b.total - a.total);
+  $('#winBox').innerHTML = `<div class="trophy">♦️</div><p style="margin:0;color:var(--dim)">${g.log.length} ${g.log.length === 1 ? 'Runde' : 'Runden'} · ${win.length > 1 ? 'Unentschieden – Gewinner' : 'Gewinner'}</p>
+    <h2>${win.map(s => esc(s.name)).join(' &amp; ')}</h2><p style="margin:0 0 12px;font-size:20px">${max} Punkte</p>
+    <div style="margin-bottom:16px">${sorted.map((s, i) => `<div class="rank"><span>${medal[i] || (i + 1) + '.'} ${esc(s.name)} <small style="color:var(--dim)">${s.bur} ${s.bur === 1 ? 'Burraco' : 'Burracos'}</small></span><b>${s.total}</b></div>`).join('')}</div>
+    <button class="btn ok" data-act="winNewB">Neues Spiel</button><button class="btn" data-act="winMenuB">Zum Menü</button>`;
+  $('#win').classList.add('on');
+  fanfare(); confetti();
+}
+
 function finishSchafkopf() {
   const st = G('schafkopf'), g = st.current, max = Math.max(...g.players.map(p => p.total));
   const winners = g.players.filter(p => p.total === max).map(p => p.name);
@@ -1052,7 +1202,7 @@ const FB_CONFIG = {
   appId: '1:146708687725:web:0638b99f0c535261e84864',
 };
 const FB_URL = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const GAMES = ['kniffel', 'tutto', 'cabo', 'schafkopf', 'wizard'];
+const GAMES = ['kniffel', 'tutto', 'cabo', 'schafkopf', 'wizard', 'burraco'];
 let fs = null, unsub = null, sync = {state: 'off', err: ''};
 
 // Beendetes Spiel lokal speichern und – falls in einer Gruppe – hochladen
@@ -1142,7 +1292,7 @@ async function backupIfDue() {
     console.warn('Backup', e); bkErr = e.code || e.message;
   } finally { bkBusy = false; syncShow(); }
 }
-addEventListener('resize', () => { if (view === 'schart' || view === 'wgame') render(); });
+addEventListener('resize', () => { if (view === 'schart' || view === 'wgame' || view === 'bgame') render(); });
 addEventListener('online', () => { if (DB.group && sync.state !== 'online') syncStart(); });
 // iPhone holt Home-Bildschirm-Apps oft nur aus dem Hintergrund zurück, statt sie neu zu starten
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sync.state === 'online') backupIfDue(); });
