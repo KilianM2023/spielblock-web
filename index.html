@@ -95,6 +95,11 @@ button.cell:active{background:var(--card2)}
 #win h2{margin:4px 0 2px;font-size:28px;color:var(--gold)}
 .rank{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid var(--line);font-size:17px;text-align:left}
 .rank:last-of-type{border:0}
+canvas#fest{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60}
+.big.xmas{background:linear-gradient(135deg,#a3202c,#6b1220)}
+.big.newyear{background:linear-gradient(135deg,#4a2f9e,#1f2a6b)}
+.big.xmas small,.big.newyear small{color:rgba(255,255,255,.8)}
+.big b{font-variant-numeric:tabular-nums}
 canvas#conf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:100}
 .stat{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px;text-align:center}
 .stat div{background:var(--card2);border-radius:12px;padding:8px 4px;font-size:20px;font-weight:700}
@@ -137,6 +142,7 @@ canvas#conf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-
 <div id="app"></div>
 <div id="modal"><div class="bg" data-act="closeModal"></div><div class="box" id="modalBox"></div></div>
 <div id="win"><div class="bg"></div><div class="box" id="winBox"></div></div>
+<canvas id="fest"></canvas>
 <canvas id="conf"></canvas>
 
 <script>
@@ -245,9 +251,10 @@ function go(v) { view = v; render(); $('#app').scrollTop = 0; }
 $('#back').onclick = () => { const b = (view === 'schart' ? chartSrc?.chartBack : view === 'spay' ? chartSrc?.payBack : null) || BACK[view]; if (b) go(b); };
 
 function render() {
-  $('#title').textContent = TITLE[view];
+  $('#title').textContent = (view === 'home' ? {xmas: '🎅 ', nye: '🥂 ', ny: '🎆 '}[fest()] || '' : '') + TITLE[view];
   $('#back').style.visibility = BACK[view] ? 'visible' : 'hidden';
   $('#app').innerHTML = VIEWS[view]();
+  festRun();
   if (view === 'schart') drawChart();
   if (view === 'wgame' && G('wizard').current?.log.length) {
     const g = G('wizard').current;
@@ -263,7 +270,7 @@ function render() {
 
 const VIEWS = {
   home() {
-    return `<button class="big" data-act="go" data-v="kmenu"><span class="ic">🎲</span><span>Kniffel</span></button>
+    return `${festCard()}<button class="big" data-act="go" data-v="kmenu"><span class="ic">🎲</span><span>Kniffel</span></button>
       <button class="big" data-act="go" data-v="tmenu"><span class="ic">🎯</span><span>Tutto</span></button>
       <button class="big" data-act="go" data-v="cmenu"><span class="ic">🃏</span><span>Cabo</span></button>
       <button class="big" data-act="go" data-v="smenu"><span class="ic">🐑</span><span>Schafkopf</span></button>
@@ -275,10 +282,12 @@ const VIEWS = {
     if (!DB.group) return `<label class="l" style="margin-top:0">Gruppen-Code</label><input class="inp" id="gcode" placeholder="z. B. kilian-crew-7x4q" autocapitalize="off" autocomplete="off" spellcheck="false">
       <button class="btn acc" data-act="syncJoin" style="margin-top:12px">Gruppe beitreten</button>
       <button class="btn" data-act="syncNew">🎲 Neuen Code erzeugen</button>`;
+    const open = GAMES.reduce((a, k) => a + G(k).history.filter(e => e._c !== DB.group).length, 0);
     const st = {off: '', connecting: '⏳ Verbinde …', online: '🟢 Verbunden', offline: '🟠 Offline – wird nachgeholt', error: '🔴 Fehler'}[sync.state];
     return `<div class="card"><div class="set"><span>Gruppe</span><b>${esc(DB.group)}</b></div>
       <div class="set"><span>Status</span><span>${st}</span></div>
       <div class="set"><span>Gespeicherte Spiele</span><b>${GAMES.reduce((a, k) => a + G(k).history.length, 0)}</b></div>
+      ${open ? `<div class="set"><span>Noch nicht hochgeladen<span class="hint">bleiben auf diesem Handy gespeichert</span></span><b class="minus">${open}</b></div>` : ''}
       <div class="set" style="border:0"><span>Letztes Backup</span><b>${DB.bk ? monthName(DB.bk) : '–'}</b></div>
       ${bkErr ? `<p class="hint minus">Backup: ${esc(bkErr)}</p>` : ''}
       ${sync.state === 'error' ? `<p class="hint minus">${esc(sync.err)}</p>` : ''}</div>
@@ -418,7 +427,7 @@ const VIEWS = {
           <span class="name">${esc(p.name)}</span>
           <span style="font-size:26px;font-weight:800;${p.total === min && g.log.length ? 'color:var(--gold)' : ''}">${p.total}</span>
         </div>
-        <div class="hint" style="margin-top:6px">${g.log.slice(-6).map(r => `${r.caller === i ? '📣' : ''}${r.zero && r.zero[i] ? ZERO[r.zero[i]] : ''}${r.pts[i] > 0 ? '+' : ''}${r.pts[i]}${r.reset.includes(i) ? ' ↺50' : ''}`).join('  ·  ') || '&nbsp;'}<span style="float:right">noch ${Math.max(0, lim - p.total)}</span></div>
+        <div class="hint" style="margin-top:6px">${g.log.slice(-6).map(r => `${r.caller === i ? '📣' : ''}${r.zero && r.zero[i] ? ZERO[r.zero[i]] : ''}${r.pts[i] > 0 ? '+' : ''}${r.pts[i]}${r.reset.includes(i) ? ' ↺' + Math.round(lim / 2) : ''}`).join('  ·  ') || '&nbsp;'}<span style="float:right">noch ${Math.max(0, lim - p.total)}</span></div>
       </div>`).join('')}
       <button class="btn acc" data-act="cRound">📝 Runde eintragen</button>
       ${g.log.length ? '<button class="btn" data-act="cUndo">↩️ Letzte Runde rückgängig</button>' : ''}
@@ -561,7 +570,8 @@ const VIEWS = {
     return `<div class="card">${num('bonusThr', 'Bonus ab (oben)')}${num('bonusVal', 'Bonus-Punkte')}${num('fh', 'Full House')}${num('ks', 'Kleine Straße')}${num('gs', 'Große Straße')}${num('kn', 'Kniffel')}</div>
       <div class="card"><div class="set"><span>Kniffel-Bonus</span><button class="tog ${s.kb ? 'on' : ''}" data-act="tog" data-k="kb"></button></div>
       ${s.kb ? num('kbVal', 'Punkte pro Bonus') : ''}</div>
-      <div class="card"><div class="set"><span>Siegerton</span><button class="tog ${DB.sound ? 'on' : ''}" data-act="tog" data-k="sound"></button></div></div>
+      <div class="card"><div class="set"><span>Siegerton</span><button class="tog ${DB.sound ? 'on' : ''}" data-act="tog" data-k="sound"></button></div>
+      <div class="set"><span>🎄 Festtags-Deko<span class="hint">Dezember bis 6. Januar, für die ganze App</span></span><button class="tog ${DB.deko !== false ? 'on' : ''}" data-act="tog" data-k="deko"></button></div></div>
       <button class="btn" data-act="defaults" data-game="kniffel">Standardregeln wiederherstellen</button>`;
   },
   tsettings() {
@@ -639,6 +649,7 @@ const ACT = {
   undoT(d) {
     const g = G('tutto').current, p = g.players[+d.p];
     if (!p.turns.length) return;
+    if (p.pm && p.pm.n === p.turns.length) { p.pm.hit.forEach(([i, l]) => g.players[i].total += l); delete p.pm; }
     const last = p.turns.pop();
     p.total = Math.max(0, p.total - last);
     g.targetReached = g.players.some(x => x.total >= g.settings.target);
@@ -679,12 +690,19 @@ const ACT = {
   },
   abortT() { if (confirm('Spiel wirklich abbrechen? Es wird nicht in die Statistik aufgenommen.')) { G('tutto').current = null; save(); go('tmenu'); } },
   closeModal,
+  gift() {
+    let i; do i = Math.random() * GIFTS.length | 0; while (i === lastGift); lastGift = i;
+    $('#modalBox').innerHTML = `<div style="text-align:center"><div style="font-size:64px">${GIFTS[i][0]}</div><h3>${GIFTS[i][1]}</h3><p style="font-size:16px;margin-top:8px">${GIFTS[i][2]}</p></div>
+      <button class="btn ok" data-act="closeModal">Frohes Spielen!</button><button class="btn" data-act="gift">🎁 Noch eins auspacken</button>`;
+    $('#modal').classList.add('on');
+  },
+  fireworks() { fireworks(6); },
   abort() { if (confirm('Spiel wirklich abbrechen? Es wird nicht in die Statistik aufgenommen.')) { G('kniffel').current = null; save(); go('kmenu'); } },
   resetStats(d) {
     const key = d.game || 'kniffel', shared = fs && unsub && DB.group;
     if (DB.group && !shared) return alert('Keine Verbindung zur Gruppe – zum Zurücksetzen bitte online gehen.');
     if (!confirm(shared ? `Statistik für ALLE in der Gruppe „${DB.group}“ unwiderruflich löschen?` : 'Alle Statistiken unwiderruflich löschen?')) return;
-    if (shared) G(key).history.filter(e => e._c === DB.group).forEach(e => fs.deleteDoc(gdoc(key, e)).catch(syncErr));
+    if (shared) G(key).history.forEach(e => fs.deleteDoc(gdoc(key, e)).catch(syncErr));
     G(key).history = []; save(); render();
   },
   syncNew() { $('#gcode').value = 'gruppe-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); },
@@ -727,7 +745,7 @@ const ACT = {
       alert(n ? `${n} ${n === 1 ? 'Spiel' : 'Spiele'} wiederhergestellt.` : 'Alle Spiele aus dem Backup sind schon da.');
     } catch (e) { alert('Fehler: ' + (e.code || e.message)); }
   },
-  tog(d) { if (d.k === 'sound') DB.sound = !DB.sound; else { const key = d.game || 'kniffel'; G(key).settings[d.k] = !{...DEFS[key], ...G(key).settings}[d.k]; } save(); render(); },
+  tog(d) { if (d.k === 'sound') DB.sound = !DB.sound; else if (d.k === 'deko') DB.deko = DB.deko === false; else { const key = d.game || 'kniffel'; G(key).settings[d.k] = !{...DEFS[key], ...G(key).settings}[d.k]; } save(); render(); },
   defaults(d) { const key = d.game || 'kniffel'; if (confirm('Alle Regelwerte auf Standard setzen?')) { G(key).settings = {}; save(); render(); } },
   winMenu() { $('#win').classList.remove('on'); go('kmenu'); },
   winNew() { $('#win').classList.remove('on'); ACT.newGame({game: 'kniffel'}); },
@@ -948,7 +966,7 @@ function drawChart() {
   ends.forEach((e, k) => { e.ly = k ? Math.max(e.y, ends[k - 1].ly + 15) : e.y; });
   const over = ends.length ? ends.at(-1).ly - (H - B) : 0;
   if (over > 0) ends.forEach(e => e.ly -= over);
-  const labels = ends.map(e => `<circle cx="${x(n)}" cy="${e.y}" r="4.5" fill="${SERIES[e.i]}" stroke="var(--card)" stroke-width="2"/><text class="lbl" x="${x(n) + 9}" y="${e.ly + 4}">${esc(c.names[e.i].slice(0, 8))}</text>`).join('');
+  const labels = ends.map(e => `<circle cx="${x(n)}" cy="${e.y}" r="4.5" fill="${SERIES[e.i]}" stroke="var(--card)" stroke-width="2"/><text class="lbl" x="${x(n) + 9}" y="${e.ly + 4}">${esc(c.names[e.i].length > 9 ? c.names[e.i].slice(0, 8) + '…' : c.names[e.i])}</text>`).join('');
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Verlauf über ${n} ${unit === 'Spiel' ? 'Spiele' : 'Runden'}">${grid}${lines}<line id="cross" y1="${T}" y2="${H - B}" stroke="var(--dim)" stroke-width="1" style="display:none"/>${labels}<g id="dots"></g><rect x="${L}" y="0" width="${W - L - Rt}" height="${H}" fill="transparent" id="hit"/></svg>`;
   const tip = $('#tip'), cross = $('#cross'), dots = $('#dots'), hit = $('#hit');
   const show = ev => {
@@ -1002,12 +1020,15 @@ function closeModal() { $('#modal').classList.remove('on'); }
 
 function applyPM(g, pi) {
   const p = g.players[pi], max = Math.max(...g.players.map(x => x.total));
-  if (p.total !== max) g.players.forEach(x => { if (x.total === max) x.total = Math.max(0, x.total - 1000); });
+  const hit = [];
+  if (p.total !== max) g.players.forEach((x, i) => { if (x.total === max) { const l = Math.min(1000, x.total); x.total -= l; hit.push([i, l]); } });
+  p.pm = {n: p.turns.length + 1, hit}; // fürs Rückgängigmachen
   p.total += 1000;
   if (p.total >= g.settings.target) g.targetReached = true;
 }
 function nextT(g, pi, advance) {
   if (g.players[pi].total >= g.settings.target) g.targetReached = true;
+  else if (pi !== g.turn) g.targetReached = g.players.some(x => x.total >= g.settings.target); // Korrektur nach unten
   let done = false;
   if (advance && pi === g.turn) { g.turn = (g.turn + 1) % g.players.length; done = g.targetReached && g.turn === 0; g.card = null; }
   save(); closeModal();
@@ -1177,7 +1198,8 @@ function fanfare() {
 function confetti() {
   const cv = $('#conf'), ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.scale(dpr, dpr);
-  const cols = ['#ff5a5f', '#ffc83d', '#30c86a', '#5b8cff', '#c77dff', '#fff'];
+  if (['nye', 'ny'].includes(fest())) fireworks(8);
+  const cols = fest() === 'xmas' ? ['#d6293a', '#1f9d55', '#ffc83d', '#fff'] : ['#ff5a5f', '#ffc83d', '#30c86a', '#5b8cff', '#c77dff', '#fff'];
   const P = Array.from({length: 170}, () => ({x: Math.random() * innerWidth, y: -Math.random() * innerHeight, w: 6 + Math.random() * 6, h: 8 + Math.random() * 8, vy: 2 + Math.random() * 3.5, vx: -1 + Math.random() * 2, r: Math.random() * 6, vr: -.2 + Math.random() * .4, c: cols[Math.random() * cols.length | 0]}));
   const end = performance.now() + 6000;
   (function frame(now) {
@@ -1189,6 +1211,97 @@ function confetti() {
     }
     if (now < end) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
   })(performance.now());
+}
+
+/* ---------- Festtage: Weihnachten & Neujahr ---------- */
+// Zum Ausprobieren: Adresse mit ?datum=2026-12-31T23:59:50 öffnen
+const festOff = (Date.parse(new URLSearchParams(location.search).get('datum')) || Date.now()) - Date.now();
+const festNow = () => new Date(Date.now() + festOff);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const GIFTS = [
+  ['👶', 'Jugend voran', 'Die jüngste Person am Tisch fängt heute an.'],
+  ['🍪', 'Plätzchen-Regel', 'Wer die nächste Runde verliert, holt Plätzchen für alle.'],
+  ['🎶', 'Weihnachtssänger', 'Wer die nächste Runde gewinnt, stimmt ein Weihnachtslied an.'],
+  ['🤝', 'Fest der Liebe', 'Eine Runde lang wird nicht geschimpft – auch nicht über schlechte Karten.'],
+  ['🦌', 'Rentier-Dienst', 'Wer gerade hinten liegt, darf sich ein Getränk bringen lassen.'],
+  ['⭐', 'Glücksstern', 'Heute hast du Glück. Der Punkteblock weiß aber von nichts.'],
+  ['🎅', 'Ho, ho, ho!', 'Vor dem nächsten Zug muss jeder einmal „Ho, ho, ho!“ rufen.'],
+  ['🧦', 'Sockentest', 'Wer die weihnachtlichsten Socken trägt, sucht das nächste Spiel aus.'],
+];
+let lastGift = -1, lastFest = null, flakes = [], rockets = [], sparks = [], festOn = false;
+
+function fest() {
+  if (DB.deko === false) return '';
+  const d = festNow(), m = d.getMonth(), t = d.getDate();
+  return m === 11 ? (t <= 26 ? 'xmas' : 'nye') : m === 0 && t <= 6 ? 'ny' : '';
+}
+function festCard() {
+  const f = fest(), d = festNow(), t = d.getDate(), y = d.getFullYear(), days = n => n === 1 ? '1 Tag' : n + ' Tage';
+  const card = (cls, act, ic, txt, small) => `<button class="big ${cls}" data-act="${act}"><span class="ic">${ic}</span><span>${txt}<small>${small}</small></span></button>`;
+  if (f === 'xmas') return card('xmas', 'gift', '🎁', t < 24 ? `Noch ${days(24 - t)} bis Weihnachten` : 'Frohe Weihnachten!', 'Tippen und Geschenk auspacken');
+  if (f === 'nye') return card('newyear', 'fireworks', '🥂', t < 31 ? `Noch ${days(32 - t)} bis ${y + 1}` : `<b id="nyCount">${nyLeft()}</b> bis ${y + 1}`, 'Tippen für ein Probe-Feuerwerk');
+  if (f === 'ny') return card('newyear', 'fireworks', '🎆', `Frohes neues Jahr ${y}!`, 'Tippen für ein Feuerwerk');
+  return '';
+}
+function nyLeft() {
+  const d = festNow(), s = Math.max(0, Math.ceil((new Date(d.getFullYear() + 1, 0, 1) - d) / 1000));
+  return [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+}
+// jede Sekunde: Countdown weiterzählen, um Mitternacht Feuerwerk (egal, welches Spiel gerade offen ist)
+function festTick() {
+  const f = fest(), key = f + festNow().getDate(), el = $('#nyCount');
+  if (el) el.textContent = nyLeft();
+  if (key === lastFest) return;
+  const midnight = lastFest === 'nye31' && f === 'ny';
+  lastFest = key;
+  if (view === 'home') render();
+  if (midnight) { fireworks(20); fanfare(); }
+}
+function fireworks(n) {
+  if (calm.matches) return;
+  for (let i = 0; i < n; i++) rockets.push({x: innerWidth * (.12 + Math.random() * .76), y: innerHeight, top: innerHeight * (.12 + Math.random() * .35), wait: i * 28 + Math.random() * 15, h: Math.random() * 360 | 0});
+  festRun();
+}
+function festRun() {
+  if (festOn || calm.matches) return;
+  const cv = $('#fest'), ctx = cv.getContext('2d'), snow = () => view === 'home' && fest() === 'xmas';
+  if (!snow() && !rockets.length && !sparks.length) return;
+  festOn = true;
+  let W = 0, H = 0, prev = performance.now();
+  requestAnimationFrame(function frame(now) {
+    const k = Math.min(3, Math.max(0, (now - prev) / 16.7)); prev = now; // gleiches Tempo bei 60 und 120 Hz
+    if (W !== innerWidth || H !== innerHeight) {
+      const dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
+    }
+    ctx.clearRect(0, 0, W, H);
+    if (snow()) {
+      if (!flakes.length) flakes = Array.from({length: 45}, () => ({x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, v: .4 + Math.random() * .8, s: Math.random() * 6}));
+      ctx.fillStyle = '#fff';
+      for (const f of flakes) {
+        f.y += f.v * k; f.s += .015 * k; f.x += Math.sin(f.s) * .4 * k;
+        if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; }
+        ctx.globalAlpha = .25 + f.r / 6; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    rockets = rockets.filter(r => {
+      if ((r.wait -= k) > 0) return true;
+      r.y -= H / 70 * k; ctx.fillStyle = '#ffe9b0'; ctx.fillRect(r.x - 1, r.y, 2, 10);
+      if (r.y > r.top) return true;
+      for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 3.4; sparks.push({x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, h: r.h + Math.random() * 40}); }
+      return false;
+    });
+    sparks = sparks.filter(p => {
+      p.x += p.vx * k; p.y += p.vy * k; p.vy += .035 * k; p.vx *= .985 ** k; p.l -= .014 * k;
+      if (p.l <= 0) return false;
+      ctx.globalAlpha = p.l; ctx.fillStyle = `hsl(${p.h},95%,65%)`; ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, 7); ctx.fill();
+      return true;
+    });
+    ctx.globalAlpha = 1;
+    if (snow() || rockets.length || sparks.length) requestAnimationFrame(frame);
+    else { ctx.clearRect(0, 0, W, H); festOn = false; }
+  });
 }
 
 /* ---------- Gemeinsame Statistik (Firebase) ---------- */
@@ -1204,6 +1317,7 @@ const FB_CONFIG = {
 const FB_URL = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const GAMES = ['kniffel', 'tutto', 'cabo', 'schafkopf', 'wizard', 'burraco'];
 let fs = null, unsub = null, sync = {state: 'off', err: ''};
+const tried = new Set(); // seit dem Verbinden schon hochgeladen – abgelehnte Spiele nicht endlos wiederholen
 
 // Beendetes Spiel lokal speichern und – falls in einer Gruppe – hochladen
 function addGame(key, e) { G(key).history.push(e); syncPut(key, e); }
@@ -1222,14 +1336,14 @@ const gdoc = (key, e) => fs.doc(gcol(), key + '_' + e.id);
 
 function syncPut(key, e) {
   if (!fs || !DB.group || !unsub) return;
-  e._c = DB.group; // _c = in dieser Gruppe hochgeladen
+  tried.add(key + '_' + e.id); // _c (= in dieser Gruppe gespeichert) setzt erst onSnap, wenn der Server bestätigt hat
   fs.setDoc(gdoc(key, e), {game: key, date: e.date, data: JSON.stringify({...e, _c: undefined})}).catch(syncErr);
 }
 
 // Daten anderer Handys nie ungeprüft anzeigen: Text nur in Namen/Spielart, sonst Zahlen
-const cleanVal = (k, v) => typeof v === 'string' && k !== 'name' && k !== 'type' && isNaN(k) ? Number(v) : v;
+const cleanVal = (k, v) => Array.isArray(v) && k !== 'winners' ? v.map(x => typeof x === 'string' ? Number(x) : x) : typeof v === 'string' && k !== 'name' && k !== 'type' && isNaN(k) ? Number(v) : v;
 function parseGame(s) {
-  try { const e = JSON.parse(s, cleanVal); return e && Array.isArray(e.players) && Array.isArray(e.winners) && e.players.every(p => p && typeof p.name === 'string') ? e : null; }
+  try { const e = JSON.parse(s, cleanVal); const ok = l => Array.isArray(l) && l.every(p => p && typeof p.name === 'string' && Number.isFinite(p.total)); return e && ok(e.players) && Array.isArray(e.winners) && (e.sides === undefined || ok(e.sides)) ? e : null; }
   catch (err) { return null; }
 }
 
@@ -1237,11 +1351,11 @@ function parseGame(s) {
 // lokale mit _c, die in der Cloud fehlen, hat jemand gelöscht (nur bei Server-Stand prüfen).
 function onSnap(snap) {
   const cloud = {}, server = !snap.metadata.fromCache;
-  snap.forEach(d => { const x = d.data(), e = parseGame(x.data); if (e && GAMES.includes(x.game)) (cloud[x.game] = cloud[x.game] || []).push({...e, _c: DB.group}); });
+  snap.forEach(d => { const x = d.data(), e = parseGame(x.data); if (e && GAMES.includes(x.game)) (cloud[x.game] = cloud[x.game] || []).push({...e, _c: d.metadata.hasPendingWrites ? undefined : DB.group}); });
   for (const k of GAMES) {
     const ids = new Set((cloud[k] || []).map(e => e.id));
     const rest = G(k).history.filter(e => !ids.has(e.id) && (e._c !== DB.group || !server));
-    rest.filter(e => e._c !== DB.group).forEach(e => syncPut(k, e));
+    rest.filter(e => e._c !== DB.group && !tried.has(k + '_' + e.id)).forEach(e => syncPut(k, e));
     G(k).history = [...(cloud[k] || []), ...rest].sort((a, b) => a.date - b.date);
   }
   sync.state = server ? 'online' : 'offline'; save(); syncShow();
@@ -1259,6 +1373,7 @@ async function syncStart() {
   try {
     await fbInit();
     if (unsub) unsub();
+    tried.clear();
     unsub = fs.onSnapshot(gcol(), {includeMetadataChanges: true}, onSnap, syncErr);
   } catch (e) { syncErr(e); }
 }
@@ -1299,7 +1414,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- Start ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-render();
+festTick(); render();
+setInterval(festTick, 1000);
+if (fest() === 'ny') fireworks(5);
 syncStart();
 </script>
 </body>
