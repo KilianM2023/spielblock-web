@@ -168,7 +168,7 @@ Object.assign(ACT, {
     const ks = Object.keys(STYLES); DB.mapStyle = d.v || ks[(ks.indexOf(styleKey()) + 1) % ks.length]; save();
     if (d.v) return render(); $('#gMsg').textContent = '🎨 ' + STYLES[DB.mapStyle].t; mapDraw();
   },
-  gRandom() { const g = cur(), open = inReg(g.reg).filter(l => !(l.iso in g.map) && l !== mv.sel); if (open.length) { mapSelect(pick(open)); mapFocus(mv.sel, true); $('#gIn')?.focus({preventScroll: true}); } },
+  gRandom() { const g = cur(), open = inReg(g.reg).filter(l => !(l.iso in g.map) && l !== mv.sel); if (open.length) { mapSelect(pick(open)); mapFocus(mv.sel); $('#gIn')?.focus({preventScroll: true}); } },
   gReveal() { mapSolve(false); },
   gLater() { const g = cur(), l = mv.sel; g.skip[l.iso] = (g.skip[l.iso] || 0) + 1; save(); gmsg = '⏭️ Kommt später nochmal'; mapNext(l); $('#gIn').focus({preventScroll: true}); },
   gClose() { $('#win').classList.remove('on'); phStop(); if (gk === 'geomap' && !gs && cur()?.fast && !mv.sel) mapNext(); },
@@ -292,12 +292,11 @@ function mapDraw() {
     c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = st.sea; c.fillRect(0, 0, mv.w, mv.h);
     c.setTransform(d * mv.s, 0, 0, d * mv.s, d * mv.x, d * mv.y);
     c.lineWidth = .7 / mv.s; c.lineJoin = 'round'; c.strokeStyle = st.line;
-    const col = l => l === mv.sel ? '#ffc83d' : phSet?.has(l.iso) ? '#30c86a' : g.reg >= 0 && l.k !== g.reg ? st.x : l.iso in g.map ? (g.map[l.iso] ? '#30c86a' : '#d9484d') : st.k ? st.k[l.k] : st.f[l.f % st.f.length];
+    const col = l => l === mv.sel ? '#ffd60a' : phSet?.has(l.iso) ? '#30c86a' : g.reg >= 0 && l.k !== g.reg ? st.x : l.iso in g.map ? (g.map[l.iso] ? '#30c86a' : '#d9484d') : st.k ? st.k[l.k] : st.f[l.f % st.f.length];
     c.fillStyle = st.x; for (const x of mv.x0) { c.fill(x.path, 'evenodd'); c.stroke(x.path); }
     for (const l of LD) { c.fillStyle = col(l); c.fill(l.path, 'evenodd'); c.stroke(l.path); }
-    if (mv.sel) { c.lineWidth = 2 / mv.s; c.strokeStyle = '#1a1a1a'; c.stroke(mv.sel.path); }
     c.setTransform(d, 0, 0, d, 0, 0);
-    for (const l of LD) if (small(l) && (g.reg < 0 || l.k === g.reg)) {
+    for (const l of LD) if ((small(l) || l === mv.sel && l.size * mv.s < 12) && (g.reg < 0 || l.k === g.reg)) {
       c.beginPath(); c.arc(sx(l.mid[0]), sy(l.mid[1]), l === mv.sel ? 7 : Math.min(5.5, 2 + mv.s * 14), 0, 7); c.fillStyle = col(l); c.fill(); c.lineWidth = 1; c.strokeStyle = '#0b1730'; c.stroke();
     }
   });
@@ -313,11 +312,10 @@ function mapZoom(f, px, py) { const s = mv.s; mv.s *= f; mapClamp(); f = mv.s / 
 const REGBOX = [[3000, 330, 4400, 1130], [3900, 500, 6500, 2000], [3000, 1050, 4500, 2560], [60, 300, 2300, 1700], [1700, 1500, 2750, 2980], [5600, 1350, 7200, 2850]];
 function mapShow([a, b, c, d]) { mv.s = Math.min(mv.w / (c - a), mv.h / (d - b)); mapClamp(); mv.x = mv.w / 2 - (a + c) / 2 * mv.s; mv.y = mv.h / 2 - (b + d) / 2 * mv.s; mapClamp(); mapDraw(); }
 function mapFit() { const r = (gs || cur()).reg; mapShow(r < 0 ? [0, 0, 7200, YMAX] : REGBOX[r]); }
-// Land in die obere Hälfte holen, damit die Tastatur es nicht verdeckt
-function mapFocus(l, zoom) {
-  if (zoom) mv.s = Math.max(mv.w / 2400, Math.min(mv.w / 850, mv.w * .22 / l.size));
+// Nie zoomen. Nur verschieben, wenn das Land außerhalb des Bildes oder (nach Antippen) hinter der Tastatur liegt oder rechts oben hinter den Knöpfen.
+function mapFocus(l, low = 1) {
   const y = sy(l.mid[1]), x = sx(l.mid[0]);
-  if (zoom || y > mv.h * .5 || y < 20 || x < 20 || x > mv.w - 20) { mapClamp(); mv.x = mv.w / 2 - l.mid[0] * mv.s; mv.y = mv.h * .35 - l.mid[1] * mv.s; mapClamp(); }
+  if (y > mv.h * low - 20 || y < 20 || x < 20 || x > mv.w - 20 || (x > mv.w - 62 && y < 200)) { mv.x = mv.w / 2 - l.mid[0] * mv.s; mv.y = mv.h * .35 - l.mid[1] * mv.s; mapClamp(); }
   mapDraw();
 }
 function mapHit(px, py) {
@@ -332,7 +330,7 @@ function mapTap(px, py) {
   if (!l.iso) gmsg = `${esc(l.name)} gehört nicht zu den 196 Ländern im Spiel.`;
   else if (g.reg >= 0 && l.k !== g.reg) gmsg = `Hier geht es nur um ${KONT[g.reg]}.`;
   else if (gs || l.iso in g.map) gmsg = `${flag(l)} <b>${l.name}</b> · Hauptstadt ${l.cap}`;
-  else { mapSelect(l); $('#gIn').focus({preventScroll: true}); return mapFocus(l); }
+  else { mapSelect(l); $('#gIn').focus({preventScroll: true}); return mapFocus(l, .5); }
   if (g.fast && !gs) { $('#gMsg').innerHTML = gmsg; return; }
   mv.sel = null; mapUi(); mapDraw();
 }
@@ -372,7 +370,7 @@ function mapNext(from) {
   const g = cur(), open = inReg(g.reg).filter(l => !(l.iso in g.map)), sk = l => g.skip[l.iso] || 0, d = l => Math.hypot(l.mid[0] - from.mid[0], l.mid[1] - from.mid[1]);
   const least = Math.min(...open.map(sk)), pool = open.filter(l => sk(l) === least), other = pool.filter(l => l !== from), c = other.length ? other : pool;
   mv.sel = from ? c.reduce((a, b) => d(b) < d(a) ? b : a) : pick(c);
-  mapUi(); mapFocus(mv.sel, true);
+  mapUi(); mapFocus(mv.sel);
 }
 AFTER.gplay = () => {
   const cv = $('#map'); if (!cv || !(gs || cur())) return;
@@ -383,7 +381,7 @@ AFTER.gplay = () => {
   new ResizeObserver(() => {
     if (!cv.isConnected || !cv.clientWidth) return;
     const d = devicePixelRatio || 1; mv.w = cv.clientWidth; mv.h = cv.clientHeight; cv.width = mv.w * d; cv.height = mv.h * d;
-    if (first) { first = false; (gs || cur()).reg < 0 && mv.h > mv.w ? mapShow([1500, 0, 5300, YMAX]) : mapFit(); if (!gs && cur().fast && !phSet) mv.sel ? mapFocus(mv.sel, true) : mapNext(); } // hochkant: die ganze Welt wäre zu klein
+    if (first) { first = false; (gs || cur()).reg < 0 && mv.h > mv.w ? mapShow([1500, 0, 5300, YMAX]) : mapFit(); if (!gs && cur().fast && !phSet) mv.sel ? mapFocus(mv.sel) : mapNext(); } // hochkant: die ganze Welt wäre zu klein
     else { mapClamp(); mapDraw(); }
   }).observe(cv);
   const ps = new Map(); let moved = false;
