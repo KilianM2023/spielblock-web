@@ -145,6 +145,9 @@ canvas#conf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-
 .gscore{margin-bottom:8px}
 .gq{text-align:center}.gq h2{font-size:21px;margin:4px 0}.gflag{display:block;width:100%;height:150px;object-fit:contain;margin:4px 0 14px}.fl{height:.95em;vertical-align:-.12em;border-radius:2px}
 .gflags{grid-template-columns:1fr 1fr}.grid.gopts.gflags button{padding:14px 10px}.gflags img{display:block;width:100%;height:92px;object-fit:contain}.gflags small{display:block;margin-top:8px;font-size:14px}.gflags .off{opacity:.6}
+.xscore{display:grid;grid-template-columns:1fr 1fr;gap:10px}.xscore .card{margin:0;padding:12px;text-align:center;border:2px solid transparent}.xscore .on{border-color:var(--acc)}.xscore span{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xscore b{font-size:28px}
+.xmsg{text-align:center;font-size:19px;font-weight:600;margin:14px 0}
+.xboard{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:min(400px,56dvh);margin:0 auto}.xboard button{aspect-ratio:1;border-radius:16px;background:var(--card2);padding:0}.xboard svg{display:block;width:100%;height:100%;fill:none;stroke-width:12;stroke-linecap:round}.xboard .x svg{stroke:#7aa2ff}.xboard .o svg{stroke:var(--gold)}.xboard .last{box-shadow:inset 0 0 0 2px var(--dim)}.xboard .win{background:var(--ok);box-shadow:none}.xboard .win svg{stroke:#06210f}
 .gtime{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.gtime span{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}.gtime .low{color:var(--bad)}.gtime span{margin-right:auto}.gtime{gap:8px}.gtime button{padding:9px 11px;border-radius:12px;font-size:15px}.gmap.timed{height:max(280px,calc(100dvh - 384px))}
 .grid.gopts button{padding:15px 12px;font-size:17px}
 .gopts .right{background:var(--ok)!important;color:#06210f}.gopts .wrong{background:var(--bad)!important}.gopts .off{opacity:.45}
@@ -295,6 +298,7 @@ const VIEWS = {
       <button class="big" data-act="go" data-v="smenu"><span class="ic">🐑</span><span>Schafkopf</span></button>
       <button class="big" data-act="go" data-v="wmenu"><span class="ic">🧙</span><span>Wizard</span></button>
       <button class="big" data-act="go" data-v="bmenu"><span class="ic">♦️</span><span>Burraco</span></button>
+      <button class="big" data-act="go" data-v="xmenu"><span class="ic">⭕</span><span>Tic-Tac-Toe</span></button>
       ${FB_CONFIG ? `<button class="big" data-act="go" data-v="sync"><span class="ic">☁️</span><span>Gemeinsame Statistik${DB.group ? `<small>${esc(DB.group)}</small>` : ''}</span></button>` : ''}
       <button class="big" data-act="go" data-v="danke"><span class="ic">💝</span><span>Danke &amp; Wünsche<small>${PAYPAL ? 'Mich belohnen oder ein' : 'Ein'} Spiel wünschen</small></span></button>`;
   },
@@ -1458,6 +1462,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 </script>
 <script src="laender.js"></script>
 <script src="wissen.js"></script>
+<script src="tictactoe.js"></script>
 <script>
 /* ---------- Start ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
