@@ -5,6 +5,14 @@ rules_version = '2';
 // Gruppen auflisten ist nicht möglich, weil es für /groups selbst keine Regel gibt.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Spielwünsche aus der App: nur abschicken. Lesen geht nur in der Firebase-Konsole.
+    match /wuensche/{wunsch} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['text', 'name', 'date'])
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+        && request.resource.data.name is string && request.resource.data.name.size() <= 30
+        && request.resource.data.date == request.time;
+    }
     match /groups/{group}/games/{game} {
       allow read, delete: if request.auth != null && group.size() >= 8;
       allow create, update: if request.auth != null && group.size() >= 8
