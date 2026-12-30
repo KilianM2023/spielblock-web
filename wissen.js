@@ -3,6 +3,10 @@
 // Länderdaten und Grenzen liegen in laender.js. Die Statistik bleibt auf diesem Handy (nicht in GAMES, also kein Abgleich).
 const GEO = Object.fromEntries(CATS.cquiz.games.map(g => [g.k, g]));
 const LD = LAND.map(([iso, name, alt, cap, capAlt, k, mid, rings], i) => ({iso, name, alt, cap, capAlt, k, mid, rings, f: +LAND_F[i]}));
+// Region: -1 (oder nichts, bei älteren Spielen) = ganze Welt, sonst Kontinent. Die Antarktis hat keine Länder.
+const KONT = ['Europa', 'Asien', 'Afrika', 'Nordamerika', 'Südamerika', 'Ozeanien'];
+const inReg = r => r >= 0 ? LD.filter(l => l.k === r) : LD;
+const regName = r => r >= 0 ? KONT[r] : 'Ganze Welt';
 const ISO = Object.fromEntries(LD.map(l => [l.iso, l]));
 // Flaggenbilder (gemeinfrei, github.com/hampusborgos/country-flags); aufwendige Wappen als verkleinertes WebP statt SVG
 const WEBP = 'AD AF BN BO BT BZ CR DO EC EG ES FJ GT HR HT LI LK MD ME MX NI OM PE PY RS SA SM SV TM VA'.split(' ');
@@ -40,10 +44,10 @@ function mc(q, l, wrong, txt, info, more) {
   const o = mix([l, ...wrong]);
   return {q, opts: o.map(txt), a: o.indexOf(l), info, ...more};
 }
-// len 0 = alle Länder
-function makeQs(key, len, typ) {
-  const same = l => LD.filter(x => x.k === l.k), type = typ === 'tippen';
-  return mix(LD).slice(0, len || LD.length).map((l, i) => {
+// len 0 = alle Länder der Region
+function makeQs(key, reg, len, typ) {
+  const pool = inReg(reg), same = l => LD.filter(x => x.k === l.k), type = typ === 'tippen';
+  return mix(pool).slice(0, len || pool.length).map((l, i) => {
     if (key === 'geocap') {
       const info = `${flag(l)} ${l.name} – Hauptstadt: ${l.cap}${CAPNOTE[l.iso] ? ' (' + CAPNOTE[l.iso] + ')' : ''}`, q = `Welche Hauptstadt hat dieses Land: ${l.name}?`;
       if (type) return {q, img: l.iso, iso: l.iso, info};
@@ -64,7 +68,7 @@ const cur = () => G(gk).current;
 Object.assign(BACK, {gsetup: 'gmenu', gplay: 'gmenu', gstats: 'gmenu'});
 Object.assign(TITLE, {gsetup: 'Neues Spiel', gstats: 'Statistik'});
 const pct = p => p.n ? Math.round(100 * p.ok / p.n) : 0;
-const gInfo = g => `${g.players.map(p => p.name).join(', ')} · ${gk === 'geomap' ? Object.keys(g.map).length + '/' + LD.length : 'Frage ' + Math.min(g.i + 1, g.qs.length) + '/' + g.qs.length}${g.limit ? ' · ⏱️ ' + clock(g.left) : ''}`;
+const gInfo = g => `${g.players.map(p => p.name).join(', ')} · ${regName(g.reg)} · ${gk === 'geomap' ? Object.keys(g.map).length + '/' + inReg(g.reg).length : 'Frage ' + Math.min(g.i + 1, g.qs.length) + '/' + g.qs.length}${g.limit ? ' · ⏱️ ' + clock(g.left) : ''}`;
 
 Object.assign(VIEWS, {
   gmenu() {
@@ -76,8 +80,10 @@ Object.assign(VIEWS, {
   gsetup() {
     const known = allNames(), used = setup.names.map(n => n.trim().toLowerCase());
     const seg = (k, o) => `<div class="seg">${o.map(([v, l]) => `<button class="${setup[k] === v ? 'on' : ''}" data-act="gSet" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
-    const len = [[10, '10'], [20, '20'], [50, '50'], [0, 'Alle']];
-    return `${gk === 'geomap' ? '<p class="muted">Alle 196 Länder nacheinander: Name auf Deutsch oder Englisch tippen, und das nächste kommt sofort.</p>' : `<label class="l" style="margin-top:0">Fragen insgesamt</label>${seg('len', len)}
+    const n = inReg(setup.reg).length, len = [...[10, 20, 50].filter(v => v < n).map(v => [v, v]), [0, `Alle ${n}`]];
+    return `<label class="l" style="margin-top:0">Welche Länder?</label>
+      <div class="chips">${[-1, 0, 1, 2, 3, 4, 5].map(r => `<button class="chip ${setup.reg === r ? 'on' : ''}" data-act="gSet" data-k="reg" data-v="${r}">${r < 0 ? '🌐 ' : ''}${regName(r)} (${inReg(r).length})</button>`).join('')}</div>
+      ${gk === 'geomap' ? `<p class="muted">Alle ${n} Länder in zufälliger Reihenfolge: Name auf Deutsch oder Englisch tippen, und das nächste kommt sofort.</p>` : `<label class="l">Fragen insgesamt</label>${seg('len', len)}
       <label class="l">Antworten</label>${seg('typ', [['wahl', '👆 Auswählen'], ['tippen', '⌨️ Eintippen']])}${setup.typ === 'tippen' ? '<p class="muted">Deutsch, Englisch und gängige Abkürzungen zählen.</p>' : ''}`}
       <label class="l">Anzahl Spieler</label>
       <div class="seg">${[1, 2, 3, 4].map(n => `<button class="${n === setup.n ? 'on' : ''}" data-act="cnt" data-n="${n}">${n}</button>`).join('')}</div>
@@ -117,7 +123,7 @@ Object.assign(VIEWS, {
     }
     return `${Object.values(m).sort((a, b) => pct(b) - pct(a)).map((s, i) => `<div class="card"><div class="name">${i ? '' : '🏆 '}${esc(s.name)}</div>
       <div class="stat"><div>${pct(s)}%<span>Richtig</span></div><div>${s.best}%<span>Bestwert</span></div><div>${s.ok}<span>Treffer</span></div><div>${s.games}<span>Spiele</span></div><div>${s.wins}/${s.duels}<span>Duelle gewonnen</span></div></div></div>`).join('')}
-      <label class="l">Letzte Spiele</label><div class="card">${h.slice(-10).reverse().map(g => `<div class="hist"><span>${new Date(g.date).toLocaleDateString('de-DE')}<span class="hint">${g.time ? '⏱️ ' + clock(g.time) : g.stopped != null ? '⏹️ Zeit gestoppt bei ' + clock(g.stopped) : ''}</span></span><span style="text-align:right">${g.players.map(p => `${g.players.length > 1 && g.winners.includes(p.name.toLowerCase()) ? '🏆' : ''}${esc(p.name)} ${p.ok}/${p.n}`).join(' · ')}</span></div>`).join('')}</div>
+      <label class="l">Letzte Spiele</label><div class="card">${h.slice(-10).reverse().map(g => `<div class="hist"><span>${new Date(g.date).toLocaleDateString('de-DE')}<span class="hint">${regName(g.reg)}${g.time ? ' · ⏱️ ' + clock(g.time) : g.stopped != null ? ' · ⏹️ Zeit gestoppt bei ' + clock(g.stopped) : ''}</span></span><span style="text-align:right">${g.players.map(p => `${g.players.length > 1 && g.winners.includes(p.name.toLowerCase()) ? '🏆' : ''}${esc(p.name)} ${p.ok}/${p.n}`).join(' · ')}</span></div>`).join('')}</div>
       <p class="muted">Diese Statistik gibt es nur auf diesem Handy.</p>
       <button class="btn bad" data-act="resetStats" data-game="${gk}">Statistik zurücksetzen</button>`;
   },
@@ -127,8 +133,8 @@ const gScore = (g, turn) => g.players.length < 2 ? '' : `<div class="chips gscor
 /* ---------- Aktionen ---------- */
 Object.assign(ACT, {
   gOpen(d) { gk = d.k; gs = null; TITLE.gmenu = TITLE.gplay = GEO[gk].t; go('gmenu'); },
-  gNew() { setup = {game: gk, n: 1, names: [''], len: 10, typ: 'wahl'}; go('gsetup'); },
-  gSet(d) { setup[d.k] = d.k === 'typ' ? d.v : +d.v; render(); },
+  gNew() { setup = {game: gk, n: 1, names: [''], reg: -1, len: 10, typ: 'wahl'}; go('gsetup'); },
+  gSet(d) { setup[d.k] = d.k === 'typ' ? d.v : +d.v; if (setup.len >= inReg(setup.reg).length) setup.len = 0; render(); },
   gPause() { pauseGeo(); },
   gStop() {
     if (!confirm('Zeit stoppen? Das Spiel geht ohne Zeitlimit weiter. In der Statistik wird das vermerkt.')) return;
@@ -140,10 +146,10 @@ Object.assign(ACT, {
     if (nm.some(n => !n)) return alert(nm.length > 1 ? 'Bitte für alle Spieler einen Namen eintragen.' : 'Bitte deinen Namen eintragen.');
     if (new Set(nm.map(n => n.toLowerCase())).size < nm.length) return alert('Jeder Name darf nur einmal vorkommen.');
     if (cur() && !confirm('Es läuft noch ein Spiel. Es wird verworfen – trotzdem neu starten?')) return;
-    const g = {id: Date.now(), limit: LIMIT, left: LIMIT, paused: false, players: nm.map(name => ({name, ok: 0, n: 0})), ph: nm.findIndex(isPhilipp)};
+    const g = {id: Date.now(), reg: setup.reg, limit: LIMIT, left: LIMIT, paused: false, players: nm.map(name => ({name, ok: 0, n: 0})), ph: nm.findIndex(isPhilipp)};
     if (gk === 'geomap') Object.assign(g, {map: {}, turn: 0, skip: {}});
     else {
-      g.qs = makeQs(gk, setup.len, setup.typ); g.i = 0; g.sel = null;
+      g.qs = makeQs(gk, setup.reg, setup.len, setup.typ); g.i = 0; g.sel = null;
       if (g.qs.length >= nm.length) g.qs.length -= g.qs.length % nm.length; // alle bekommen gleich viele Fragen
     }
     G(gk).current = g; gs = null; gmsg = ''; save(); go('gplay');
@@ -154,7 +160,7 @@ Object.assign(ACT, {
   gSkip() { const g = cur(); g.val = ''; answer(false, false); },
   gNext() { const g = cur(); if (g.i + 1 >= g.qs.length) return finishGeo(); g.i++; g.sel = null; save(); go('gplay'); $('#gIn')?.focus(); },
   gAbort() { if (confirm('Spiel wirklich abbrechen? Es wird nicht in die Statistik aufgenommen.')) { G(gk).current = null; save(); go('gmenu'); } },
-  gEnd() { const o = LD.length - Object.keys(cur().map).length; if (confirm(`Spiel beenden und werten? ${o} ${o === 1 ? 'Land ist' : 'Länder sind'} noch offen.`)) finishGeo(); },
+  gEnd() { const o = inReg(cur().reg).length - Object.keys(cur().map).length; if (confirm(`Spiel beenden und werten? ${o} ${o === 1 ? 'Land ist' : 'Länder sind'} noch offen.`)) finishGeo(); },
   gZoom(d) { mapZoom(+d.v, mv.w / 2, mv.h / 2); },
   gFit() { mapFit(); },
   gReveal() { mapSolve(false); },
@@ -208,11 +214,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function finishGeo() {
   const st = G(gk), g = st.current, solo = g.players.length < 2, late = g.limit && !g.left;
   if (gk === 'geomap') {
-    LD.forEach(l => { if (!(l.iso in g.map)) g.map[l.iso] = 0; });
-    if (solo) g.players[0].n = LD.length;
+    inReg(g.reg).forEach(l => { if (!(l.iso in g.map)) g.map[l.iso] = 0; });
+    if (solo) g.players[0].n = inReg(g.reg).length;
   } else if (late) g.players.forEach(p => { p.n = g.qs.length / g.players.length; }); // offene Fragen zählen als nicht gewusst
   const max = Math.max(...g.players.map(p => p.ok)), win = g.ph >= 0 ? [g.players[g.ph]] : g.players.filter(p => p.ok === max), me = g.players[0];
-  st.history.push({id: g.id, date: Date.now(), ...(g.limit ? {time: g.limit - g.left} : g.stopped != null ? {stopped: g.stopped} : {}), winners: win.map(p => p.name.toLowerCase()), players: g.players.map(p => ({name: p.name, ok: p.ok, n: p.n, total: pct(p)}))});
+  st.history.push({id: g.id, date: Date.now(), reg: g.reg ?? -1, ...(g.limit ? {time: g.limit - g.left} : g.stopped != null ? {stopped: g.stopped} : {}), winners: win.map(p => p.name.toLowerCase()), players: g.players.map(p => ({name: p.name, ok: p.ok, n: p.n, total: pct(p)}))});
   st.current = null; save();
   if (gk === 'geomap') { gs = g; mv.sel = null; gmsg = 'Tippe auf ein Land, um Name und Hauptstadt zu sehen'; render(); }
   const r = pct(me), txt = r === 100 ? 'Perfekt! 🤯' : r >= 80 ? 'Stark!' : r >= 50 ? 'Gut gemacht!' : 'Da geht noch was!';
@@ -229,7 +235,7 @@ let phTimer = 0, phSet = null;
 function phStop() { clearInterval(phTimer); phSet = null; if (view === 'gplay' && gk === 'geomap') mapDraw(); }
 // Wer Philipp heißt (oder „Philipp“ als Antwort eintippt), gewinnt sofort. Zählt nicht für die Statistik.
 function philipp(g) {
-  const n = gk === 'geomap' ? LD.length : g.qs.length, show = () => {
+  const n = gk === 'geomap' ? inReg(g.reg).length : g.qs.length, show = () => {
     $('#winBox').innerHTML = `<div class="trophy">👑</div><p style="margin:0;color:var(--dim)">Automatischer Gewinner</p><h2>Philipp</h2>
       <p style="margin:0 0 4px;font-size:20px">${n} von ${n} richtig</p><p style="margin:0 0 16px;color:var(--dim)">Ohne eine einzige Antwort. Philipp weiß einfach alles.</p>
       <button class="btn ok" data-act="gClose">Trotzdem spielen</button><button class="btn" data-act="gCloseMenu">Zum Menü</button>`;
@@ -237,7 +243,7 @@ function philipp(g) {
   };
   document.activeElement?.blur();
   if (gk !== 'geomap' || calm.matches) return show();
-  const q = mix(LD), step = Math.ceil(q.length / 45);
+  const q = mix(inReg(g.reg)), step = Math.ceil(q.length / 45);
   phStop(); phSet = new Set(); mapFit();
   phTimer = setInterval(() => {
     if (view !== 'gplay') return phStop();
@@ -272,11 +278,11 @@ function mapDraw() {
     c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = SEA; c.fillRect(0, 0, mv.w, mv.h);
     c.setTransform(d * mv.s, 0, 0, d * mv.s, d * mv.x, d * mv.y);
     c.lineWidth = .7 / mv.s; c.lineJoin = 'round'; c.strokeStyle = LINE;
-    const col = l => l === mv.sel ? '#ffd60a' : phSet?.has(l.iso) ? '#30c86a' : l.iso in g.map ? (g.map[l.iso] ? '#30c86a' : '#d9484d') : SAND[l.f];
+    const col = l => l === mv.sel ? '#ffd60a' : phSet?.has(l.iso) ? '#30c86a' : g.reg >= 0 && l.k !== g.reg ? GREY : l.iso in g.map ? (g.map[l.iso] ? '#30c86a' : '#d9484d') : SAND[l.f];
     c.fillStyle = GREY; for (const x of mv.x0) { c.fill(x.path, 'evenodd'); c.stroke(x.path); }
     for (const l of LD) { c.fillStyle = col(l); c.fill(l.path, 'evenodd'); c.stroke(l.path); }
     c.setTransform(d, 0, 0, d, 0, 0);
-    for (const l of LD) if ((small(l) || l === mv.sel && l.size * mv.s < 12)) {
+    for (const l of inReg(g.reg)) if (small(l) || l === mv.sel && l.size * mv.s < 12) {
       c.beginPath(); c.arc(sx(l.mid[0]), sy(l.mid[1]), l === mv.sel ? 7 : Math.min(5.5, 2 + mv.s * 14), 0, 7); c.fillStyle = col(l); c.fill(); c.lineWidth = 1; c.strokeStyle = '#0b1730'; c.stroke();
     }
   });
@@ -290,7 +296,8 @@ function mapClamp() {
 }
 function mapZoom(f, px, py) { const s = mv.s; mv.s *= f; mapClamp(); f = mv.s / s; mv.x = px - (px - mv.x) * f; mv.y = py - (py - mv.y) * f; mapClamp(); mapDraw(); }
 function mapShow([a, b, c, d]) { mv.s = Math.min(mv.w / (c - a), mv.h / (d - b)); mapClamp(); mv.x = mv.w / 2 - (a + c) / 2 * mv.s; mv.y = mv.h / 2 - (b + d) / 2 * mv.s; mapClamp(); mapDraw(); }
-function mapFit() { mapShow([0, 0, 7200, YMAX]); }
+const REGBOX = [[3000, 330, 4400, 1130], [3900, 500, 6500, 2000], [3000, 1050, 4500, 2560], [60, 300, 2300, 1700], [1700, 1500, 2750, 2980], [5600, 1350, 7200, 2850]];
+function mapFit() { mapShow(REGBOX[(gs || cur()).reg] || [0, 0, 7200, YMAX]); }
 // Nie zoomen. Nur verschieben, wenn das Land außerhalb des Bildes oder (nach Antippen) hinter der Tastatur liegt oder rechts oben hinter den Knöpfen.
 function mapFocus(l, low = 1) {
   const y = sy(l.mid[1]), x = sx(l.mid[0]);
@@ -301,12 +308,14 @@ function mapHit(px, py) {
   const wx = (px - mv.x) / mv.s, wy = (py - mv.y) / mv.s;
   const near = (list, r) => list.map(l => [Math.hypot(sx(l.mid[0]) - px, sy(l.mid[1]) - py), l]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0])[0]?.[1];
   const c = document.createElement('canvas').getContext('2d'), inside = p => c.isPointInPath(p, wx, wy, 'evenodd');
-  return near(LD.filter(small), 11) || LD.find(l => inside(l.path)) || near(LD.filter(l => l.size * mv.s < 40), 24) || mv.x0.find(x => inside(x.path));
+  const on = inReg((gs || cur()).reg);
+  return near(on.filter(small), 11) || LD.find(l => inside(l.path)) || near(on.filter(l => l.size * mv.s < 40), 24) || mv.x0.find(x => inside(x.path));
 }
 function mapTap(px, py) {
   const g = gs || cur(), l = mapHit(px, py);
   if (!l || phSet) return;
   if (!l.iso) gmsg = `${esc(l.name)} gehört nicht zu den 196 Ländern im Spiel.`;
+  else if (g.reg >= 0 && l.k !== g.reg) gmsg = `Hier geht es nur um ${KONT[g.reg]}.`;
   else if (gs || l.iso in g.map) gmsg = `${flag(l)} <b>${l.name}</b> · Hauptstadt ${l.cap}`;
   else { mapSelect(l); $('#gIn').focus({preventScroll: true}); return mapFocus(l, .5); }
   if (!gs) { $('#gMsg').innerHTML = gmsg; return; }
@@ -314,7 +323,7 @@ function mapTap(px, py) {
 }
 function mapSelect(l) { mv.sel = l; gmsg = ''; mapUi(); mapDraw(); }
 function mapUi() {
-  const g = gs || cur(), n = LD.length, done = Object.keys(g.map).length, okN = Object.values(g.map).filter(Boolean).length;
+  const g = gs || cur(), n = inReg(g.reg).length, done = Object.keys(g.map).length, okN = Object.values(g.map).filter(Boolean).length;
   const msg = gmsg || (mv.sel ? (g.players.length > 1 ? `<b>${esc(g.players[g.turn].name)}</b> ist dran` : 'Das gelbe Land ist gesucht') : 'Tippe auf ein Land'), score = gScore(g, gs ? -1 : g.turn), inp = $('#gIn');
   if (mv.sel && inp) { $('#gSc').innerHTML = score; $('#gMsg').innerHTML = msg; inp.value = ''; } // Feld stehen lassen, sonst klappt die Tastatur zu
   else $('#gTop').innerHTML = `<div id="gSc">${score}</div>
@@ -339,12 +348,12 @@ function mapSolve(ok) {
   g.turn = (g.turn + 1) % g.players.length; mv.sel = null;
   gmsg = `${ok ? '✅' : '💡 Das war'} ${flag(l)} <b>${l.name}</b>${g.players.length > 1 ? ` · ${esc(g.players[g.turn].name)} ist dran` : ''}`;
   save();
-  if (Object.keys(g.map).length >= LD.length) { mapUi(); mapDraw(); return finishGeo(); }
+  if (Object.keys(g.map).length >= inReg(g.reg).length) { mapUi(); mapDraw(); return finishGeo(); }
   mapNext(l);
 }
 // nächstes Land: rein zufällig aus allen offenen, Übersprungene kommen zuletzt
 function mapNext(from) {
-  const g = cur(), open = LD.filter(l => !(l.iso in g.map)), sk = l => g.skip[l.iso] || 0;
+  const g = cur(), open = inReg(g.reg).filter(l => !(l.iso in g.map)), sk = l => g.skip[l.iso] || 0;
   const least = Math.min(...open.map(sk)), pool = open.filter(l => sk(l) === least), other = pool.filter(l => l !== from);
   mv.sel = pick(other.length ? other : pool);
   mapUi(); mapFocus(mv.sel);
@@ -358,7 +367,7 @@ AFTER.gplay = () => {
   new ResizeObserver(() => {
     if (!cv.isConnected || !cv.clientWidth) return;
     const d = devicePixelRatio || 1; mv.w = cv.clientWidth; mv.h = cv.clientHeight; cv.width = mv.w * d; cv.height = mv.h * d;
-    if (first) { first = false; mv.h > mv.w ? mapShow([1500, 0, 5300, YMAX]) : mapFit(); if (!gs && !phSet) mv.sel ? mapFocus(mv.sel) : mapNext(); } // hochkant: die ganze Welt wäre zu klein
+    if (first) { first = false; mv.h > mv.w && !((gs || cur()).reg >= 0) ? mapShow([1500, 0, 5300, YMAX]) : mapFit(); if (!gs && !phSet) mv.sel ? mapFocus(mv.sel) : mapNext(); } // hochkant: die ganze Welt wäre zu klein
     else { mapClamp(); mapDraw(); }
   }).observe(cv);
   const ps = new Map(); let moved = false;
