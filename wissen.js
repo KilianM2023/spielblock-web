@@ -1,11 +1,7 @@
 'use strict';
 /* ---------- Wissensspiele: Weltkarte, Hauptstädte, Flaggen ---------- */
 // Länderdaten und Grenzen liegen in laender.js. Die Statistik bleibt auf diesem Handy (nicht in GAMES, also kein Abgleich).
-const GEO = {
-  geomap: {t: 'Weltkarte', ic: '🗺️', sub: 'Land antippen und benennen'},
-  geocap: {t: 'Hauptstädte', ic: '🏛️', sub: 'Von Abu Dhabi bis Zagreb'},
-  geoflag: {t: 'Flaggen', ic: '🚩', sub: 'Alle 196 Flaggen der Welt'},
-};
+const GEO = Object.fromEntries(CATS.cquiz.games.map(g => [g.k, g]));
 const LD = LAND.map(([iso, name, alt, cap, capAlt, k, mid, rings], i) => ({iso, name, alt, cap, capAlt, k, mid, rings, f: +LAND_F[i]}));
 const ISO = Object.fromEntries(LD.map(l => [l.iso, l]));
 // Flaggenbilder (gemeinfrei, github.com/hampusborgos/country-flags); aufwendige Wappen als verkleinertes WebP statt SVG
@@ -17,8 +13,11 @@ const pick = a => a[Math.random() * a.length | 0];
 const mix = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /* ---------- Eingaben vergleichen ---------- */
-const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u')
-  .replace(/\b(sankt|saint|st)\b\.?/g, 'st').replace(/\bund\b|&/g, '').replace(/[^a-z0-9]/g, '');
+// Groß/klein, Akzente, Artikel, „und/and/&“ und ae/oe/ue spielen keine Rolle (bei Abkürzungen wie VAE bleibt ae stehen)
+const norm = s => {
+  const t = String(s).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/^(the|die|der)\s+/, '');
+  return (t.length > 4 ? t.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u') : t).replace(/\b(sankt|saint|st)\b\.?/g, 'st').replace(/\b(und|and)\b|&/g, '').replace(/[^a-z0-9]/g, '');
+};
 function lev(a, b) {
   let p = Array.from({length: b.length + 1}, (_, i) => i);
   for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = c; }
@@ -60,13 +59,12 @@ const TWIN = {RO: 'TD', TD: 'RO', ID: 'MC', MC: 'ID'};
 const CAPNOTE = {BO: 'Regierungssitz ist La Paz', ZA: 'Parlament in Kapstadt, Oberstes Gericht in Bloemfontein', NL: 'Regierungssitz ist Den Haag', LK: 'größte Stadt ist Colombo', BJ: 'Regierungssitz ist Cotonou', SZ: 'Königs- und Parlamentssitz ist Lobamba', IL: 'international umstritten'};
 
 /* ---------- Ansichten ---------- */
-let gk = 'geomap', homeTab = 'block', gs = null, gmsg = '';
+let gk = 'geomap', gs = null, gmsg = '';
 const cur = () => G(gk).current;
-Object.assign(BACK, {gmenu: 'home', gsetup: 'gmenu', gplay: 'gmenu', gstats: 'gmenu'});
+Object.assign(BACK, {gsetup: 'gmenu', gplay: 'gmenu', gstats: 'gmenu'});
 Object.assign(TITLE, {gsetup: 'Neues Spiel', gstats: 'Statistik'});
 const pct = p => p.n ? Math.round(100 * p.ok / p.n) : 0;
 const gInfo = g => `${g.players.map(p => p.name).join(', ')} · ${gk === 'geomap' ? Object.keys(g.map).length + '/' + LD.length : 'Frage ' + Math.min(g.i + 1, g.qs.length) + '/' + g.qs.length}${g.limit ? ' · ⏱️ ' + clock(g.left) : ''}`;
-const homeWissen = () => Object.entries(GEO).map(([k, o]) => `<button class="big" data-act="gOpen" data-k="${k}"><span class="ic">${o.ic}</span><span>${o.t}<small>${o.sub}</small></span></button>`).join('');
 
 Object.assign(VIEWS, {
   gmenu() {
@@ -79,8 +77,8 @@ Object.assign(VIEWS, {
     const known = allNames(), used = setup.names.map(n => n.trim().toLowerCase());
     const seg = (k, o) => `<div class="seg">${o.map(([v, l]) => `<button class="${setup[k] === v ? 'on' : ''}" data-act="gSet" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
     const len = [[10, '10'], [20, '20'], [50, '50'], [0, 'Alle']];
-    return `${gk === 'geomap' ? '<p class="muted">Alle 196 Länder nacheinander: Name tippen, und das nächste kommt sofort.</p>' : `<label class="l" style="margin-top:0">Fragen insgesamt</label>${seg('len', len)}
-      <label class="l">Antworten</label>${seg('typ', [['wahl', '👆 Auswählen'], ['tippen', '⌨️ Eintippen']])}`}
+    return `${gk === 'geomap' ? '<p class="muted">Alle 196 Länder nacheinander: Name auf Deutsch oder Englisch tippen, und das nächste kommt sofort.</p>' : `<label class="l" style="margin-top:0">Fragen insgesamt</label>${seg('len', len)}
+      <label class="l">Antworten</label>${seg('typ', [['wahl', '👆 Auswählen'], ['tippen', '⌨️ Eintippen']])}${setup.typ === 'tippen' ? '<p class="muted">Deutsch, Englisch und gängige Abkürzungen zählen.</p>' : ''}`}
       <label class="l">Anzahl Spieler</label>
       <div class="seg">${[1, 2, 3, 4].map(n => `<button class="${n === setup.n ? 'on' : ''}" data-act="cnt" data-n="${n}">${n}</button>`).join('')}</div>
       <label class="l">${setup.n > 1 ? 'Namen – ihr seid reihum dran' : 'Dein Name'}</label>
@@ -128,7 +126,6 @@ const gScore = (g, turn) => g.players.length < 2 ? '' : `<div class="chips gscor
 
 /* ---------- Aktionen ---------- */
 Object.assign(ACT, {
-  tab(d) { homeTab = d.v; render(); },
   gOpen(d) { gk = d.k; gs = null; TITLE.gmenu = TITLE.gplay = GEO[gk].t; go('gmenu'); },
   gNew() { setup = {game: gk, n: 1, names: [''], len: 10, typ: 'wahl'}; go('gsetup'); },
   gSet(d) { setup[d.k] = d.k === 'typ' ? d.v : +d.v; render(); },
@@ -170,8 +167,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 document.addEventListener('input', e => { if (e.target.id === 'gIn' && gk === 'geomap' && mv.sel) {
   const l = mv.sel, v = e.target.value, n = norm(v);
   if (!exact(v, names(l))) return;
-  // gibt es eine längere Schreibweise (Kongo / Kongo-Brazzaville), kurz warten, ob noch weitergetippt wird
-  if (names(l).some(x => norm(x) !== n && norm(x).startsWith(n))) setTimeout(() => { if (mv.sel === l && $('#gIn')?.value === v) mapSolve(true); }, 700);
+  // bei Abkürzungen und wenn es eine längere Schreibweise gibt (Kongo / Kongo-Brazzaville): kurz warten, ob noch weitergetippt wird
+  if (n.length < 4 || names(l).some(x => norm(x) !== n && norm(x).startsWith(n))) setTimeout(() => { if (mv.sel === l && $('#gIn')?.value === v) mapSolve(true); }, 700);
   else mapSolve(true);
 } });
 
@@ -345,11 +342,11 @@ function mapSolve(ok) {
   if (Object.keys(g.map).length >= LD.length) { mapUi(); mapDraw(); return finishGeo(); }
   mapNext(l);
 }
-// Schnelldurchlauf: das nächstgelegene offene Land, Übersprungene zuletzt
+// nächstes Land: rein zufällig aus allen offenen, Übersprungene kommen zuletzt
 function mapNext(from) {
-  const g = cur(), open = LD.filter(l => !(l.iso in g.map)), sk = l => g.skip[l.iso] || 0, d = l => Math.hypot(l.mid[0] - from.mid[0], l.mid[1] - from.mid[1]);
-  const least = Math.min(...open.map(sk)), pool = open.filter(l => sk(l) === least), other = pool.filter(l => l !== from), c = other.length ? other : pool;
-  mv.sel = from ? c.reduce((a, b) => d(b) < d(a) ? b : a) : pick(c);
+  const g = cur(), open = LD.filter(l => !(l.iso in g.map)), sk = l => g.skip[l.iso] || 0;
+  const least = Math.min(...open.map(sk)), pool = open.filter(l => sk(l) === least), other = pool.filter(l => l !== from);
+  mv.sel = pick(other.length ? other : pool);
   mapUi(); mapFocus(mv.sel);
 }
 AFTER.gplay = () => {

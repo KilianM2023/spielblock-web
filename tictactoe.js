@@ -30,7 +30,7 @@ function xCpuMove(b, level) {
   return any(free);
 }
 
-Object.assign(BACK, {xmenu: 'home', xsetup: 'xmenu', xgame: 'xmenu', xstats: 'xmenu'});
+Object.assign(BACK, {xsetup: 'xmenu', xgame: 'xmenu', xstats: 'xmenu'});
 Object.assign(TITLE, {xmenu: 'Tic-Tac-Toe', xsetup: 'Neues Spiel', xgame: 'Tic-Tac-Toe', xstats: 'Statistik'});
 Object.assign(VIEWS, {
   xmenu() {
